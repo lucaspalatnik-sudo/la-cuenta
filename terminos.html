@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Condiciones del Servicio · La Cuenta</title>
+<meta name="description" content="Las condiciones de uso de La Cuenta, la app para dividir tickets.">
+<meta name="theme-color" content="#EEF0F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0C12" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico?v=3" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EEF0F6; --card:#FFFFFF; --ink:#13141C; --soft:#6B7089;
+    --line:#E2E4EE; --line-soft:#EDEFF6; --field:#F6F7FC; --accent:#5B46F0;
+    --shadow:0 1px 2px rgba(19,20,28,.05), 0 6px 16px -10px rgba(19,20,28,.18);
+    color-scheme: light; box-sizing:border-box;
+    padding-top:env(safe-area-inset-top, 0px);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --paper:#0B0C12; --card:#161822; --ink:#ECEDF5; --soft:#8C92AB;
+      --line:#262A38; --line-soft:#1F2330; --field:#1C1F2B; --accent:#8B7CFF;
+      --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0B0C12; --card:#161822; --ink:#ECEDF5; --soft:#8C92AB;
+    --line:#262A38; --line-soft:#1F2330; --field:#1C1F2B; --accent:#8B7CFF;
+    --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+  }
+  *,*::before,*::after{box-sizing:inherit}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:"Manrope", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    font-size:16px; line-height:1.6; font-weight:500; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:660px; margin:0 auto; padding:18px 16px calc(50px + env(safe-area-inset-bottom,0px))}
+  .top{display:flex; align-items:center; gap:10px; margin-bottom:22px}
+  .top a{
+    display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--ink);
+    font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:17px; letter-spacing:-.02em;
+  }
+  .top img{width:30px; height:30px; border-radius:9px; display:block}
+  h1{
+    font-family:"Space Grotesk",sans-serif; font-weight:700;
+    font-size:clamp(28px,8vw,36px); line-height:1.1; letter-spacing:-.03em; margin:0;
+  }
+  .fecha{color:var(--soft); font-size:13.5px; margin:8px 0 0; font-weight:600}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:20px 22px; box-shadow:var(--shadow); margin-top:20px;
+  }
+  .card.destacada{border-left:3px solid var(--accent)}
+  h2{
+    font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:19px;
+    letter-spacing:-.02em; margin:28px 0 10px;
+  }
+  .card h2:first-child{margin-top:0}
+  p{margin:0 0 12px}
+  p:last-child{margin-bottom:0}
+  ul{margin:0 0 12px; padding-left:20px}
+  li{margin-bottom:7px}
+  a{color:var(--accent)}
+  b{font-weight:700}
+  footer{margin-top:32px; color:var(--soft); font-size:13.5px; text-align:center}
+  footer a{margin:0 7px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <a href="/"><img src="/icon.svg?v=3" alt="">La Cuenta</a>
+  </div>
+
+  <h1>Condiciones del Servicio</h1>
+  <p class="fecha">Última actualización: 4 de diciembre de 2026</p>
+
+  <div class="card destacada">
+    <h2>En dos líneas</h2>
+    <p>La Cuenta es una herramienta gratuita para dividir un gasto entre varios. Te ayuda
+    con las cuentas, pero los números finales los revisás vos: no nos hacemos responsables
+    de lo que se decida a partir de ellos.</p>
+  </div>
+
+  <h2>1. Qué es este servicio</h2>
+  <p>La Cuenta es una aplicación web gratuita, desarrollada por <b>Lucas Palatnik</b>, que permite
+  cargar los ítems de un ticket,
+  marcar quién consumió cada cosa y calcular cuánto le corresponde pagar a cada persona y
+  quién le debe a quién. Al usarla, aceptás estas condiciones.</p>
+
+  <h2>2. Cómo se puede usar</h2>
+  <p>Podés usarla libremente, para vos o con tus amigos, sin costo. Lo que no está
+  permitido:</p>
+  <ul>
+    <li>Usarla para algo ilegal o para perjudicar a otra persona.</li>
+    <li>Intentar vulnerarla, sobrecargarla o acceder a datos de otras personas.</li>
+    <li>Hacerla pasar por un servicio propio o por un producto oficial de un tercero.</li>
+  </ul>
+
+  <h2>3. Tu cuenta de Google</h2>
+  <p>Entrar con Google es opcional y sirve para que tus grupos y tus cuentas guardadas te
+  acompañen entre dispositivos. Esos datos se guardan en tu propio Google Drive, como se
+  explica en la <a href="/privacidad.html">Política de Privacidad</a>. Sos responsable de
+  mantener la seguridad de tu cuenta de Google. Podés revocar el acceso cuando quieras
+  desde <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">
+  la configuración de tu cuenta</a>.</p>
+
+  <h2>4. Los cálculos son una ayuda, no una verdad legal</h2>
+  <p>La app hace cuentas con los datos que vos cargás. La lectura automática de un ticket
+  mediante una foto es aproximada y puede equivocarse al reconocer nombres o importes:
+  siempre conviene revisar los números antes de repartir la plata. Las divisiones, las
+  propinas y los montos a transferir son orientativos, y la decisión final es de las
+  personas involucradas.</p>
+
+  <h2>5. Disponibilidad</h2>
+  <p>El servicio se ofrece tal como está, sin garantía de que funcione sin interrupciones
+  ni errores. Puede modificarse, suspenderse o discontinuarse en cualquier momento, sin
+  aviso previo. Tampoco se garantiza la conservación de los datos: la información vive en
+  tu navegador y en tu Drive, así que conviene que guardes lo que te importe.</p>
+
+  <h2>6. Responsabilidad</h2>
+  <p>En la medida en que la ley lo permita, no nos hacemos responsables por daños directos
+  o indirectos derivados del uso de la app, incluidas pérdidas de datos, errores de
+  cálculo o desacuerdos económicos entre las personas que la usen.</p>
+
+  <h2>7. Cambios en estas condiciones</h2>
+  <p>Si cambian, se actualiza la fecha de arriba. Si seguís usando la app después de un
+  cambio, se entiende que lo aceptás.</p>
+
+  <h2>8. Ley aplicable</h2>
+  <p>Estas condiciones se rigen por las leyes de la República Argentina. Cualquier
+  controversia se somete a los tribunales ordinarios competentes de la República Argentina.</p>
+
+  <h2>9. Contacto</h2>
+  <p>Escribile a Lucas Palatnik a <a href="mailto:lucaspalatnik@gmail.com">lucaspalatnik@gmail.com</a>.</p>
+
+  <footer>
+    <a href="/">Volver a la app</a>·<a href="/privacidad.html">Política de Privacidad</a>
+  </footer>
+
+</div>
+</body>
+</html>
