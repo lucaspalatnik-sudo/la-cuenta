@@ -37,7 +37,9 @@ const PROMPT = [
   '- Si la imagen no es un ticket o no se puede leer, respondé {"items":[]}.'
 ].join("\n");
 
-const TIPOS_OK = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+// Gemini acepta además HEIC/HEIF, que es lo que sale de un iPhone
+const TIPOS_OK = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
+const SOLO_GEMINI = ["image/heic", "image/heif"];
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export const config = {
@@ -216,6 +218,10 @@ export default async function handler(req, res) {
   // el base64 pesa ~4/3 de los bytes reales
   if (image.length * 0.75 > MAX_BYTES) {
     return res.status(413).json({ error: "image_too_large" });
+  }
+
+  if (SOLO_GEMINI.indexOf(mediaType) >= 0 && quien !== "gemini") {
+    return res.status(415).json({ error: "formato_lector" });
   }
 
   try {
