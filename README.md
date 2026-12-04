@@ -132,9 +132,9 @@ publicar la app. Con este proyecto ya desplegado, se completan así:
 
 | Campo | Qué poner |
 |---|---|
-| Página principal de la aplicación | `https://la-cuenta-zeta.vercel.app/` |
-| Vínculo a la Política de Privacidad | `https://la-cuenta-zeta.vercel.app/privacidad.html` |
-| Vínculo a las Condiciones del Servicio | `https://la-cuenta-zeta.vercel.app/terminos.html` |
+| Página principal de la aplicación | `https://TU-PROYECTO.vercel.app/` |
+| Vínculo a la Política de Privacidad | `https://TU-PROYECTO.vercel.app/privacidad.html` |
+| Vínculo a las Condiciones del Servicio | `https://TU-PROYECTO.vercel.app/terminos.html` |
 
 Las dos páginas ya están completas con los datos de contacto: Lucas Palatnik,
 lucaspalatnik@gmail.com, y ley argentina en las Condiciones.
@@ -150,7 +150,7 @@ pantalla de permisos. Se hace en Google Search Console, con la misma cuenta del 
 
 1. <https://search.google.com/search-console> → Agregar propiedad → **Prefijo de la URL**
    (no "Dominio", que necesita tocar el DNS de `vercel.app`).
-2. Pegá `https://la-cuenta-zeta.vercel.app/`.
+2. Pegá la URL de tu proyecto, con la barra final.
 3. Método **Archivo HTML**. El archivo ya está incluido en el proyecto:
    `google2ee6f59dfb00d5bf.html`, en la raíz. No lo borres nunca: Google lo revisa
    cada tanto y si desaparece pierde la verificación.
