@@ -104,7 +104,9 @@ async function conGemini(image, mediaType) {
     if (r.ok) {
       const data = await r.json();
       const partes = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-      return { texto: partes.map(function (p) { return p.text || ""; }).join("") };
+      // los modelos que razonan devuelven el pensamiento como parte aparte
+      const utiles = partes.filter(function (p) { return !p.thought; });
+      return { texto: (utiles.length ? utiles : partes).map(function (p) { return p.text || ""; }).join("") };
     }
 
     ultimo = await traducirError(r, "gemini " + modelo);
