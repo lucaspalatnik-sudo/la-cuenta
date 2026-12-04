@@ -292,15 +292,9 @@
 
   /* ítems */
   .item{
-    position:relative; background:var(--card); border:1px solid var(--line);
+    background:var(--card); border:1px solid var(--line);
     border-radius:var(--r-lg); padding:13px 14px; margin-bottom:9px; box-shadow:var(--shadow);
-    overflow:hidden;
   }
-  .item::before{
-    content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px;
-    border-radius:0 3px 3px 0; background:var(--warn); transition:opacity .2s ease;
-  }
-  .item.done::before{opacity:0}
   .item-top{display:flex; gap:9px; align-items:center}
   .item-top input.nm{
     flex:1; min-width:0; background:transparent; border:0; padding:4px 0;
@@ -324,7 +318,22 @@
   .av:active{transform:scale(.93)}
   .av.on{border-color:transparent; color:#fff; box-shadow:var(--shadow)}
   .av.all{border-style:dashed; font-weight:600}
-  .split{margin:10px 0 0; font-size:13px; color:var(--soft); font-weight:500}
+  /* el estado y la acción de separar, en una sola fila */
+  .bottom{display:flex; align-items:center; gap:9px; margin-top:11px; flex-wrap:wrap}
+  .split{flex:1 1 auto; min-width:0; margin:0; font-size:13px; color:var(--soft); font-weight:500}
+  .split.err{
+    flex:0 0 auto; background:var(--field); color:var(--warn);
+    border-radius:999px; padding:4px 10px; font-size:12px; font-weight:700;
+  }
+  @supports (background: color-mix(in srgb, red 10%, transparent)){
+    .split.err{background: color-mix(in srgb, var(--warn) 13%, transparent)}
+  }
+  .sep{
+    margin-left:auto; flex-shrink:0; border:1px solid var(--line); background:var(--card);
+    color:var(--accent); border-radius:999px; padding:5px 12px;
+    font-size:12.5px; font-weight:700; cursor:pointer;
+  }
+  .sep:hover{border-color:var(--accent)}
   .qty{font-size:11.5px; color:var(--soft); background:var(--field); border-radius:6px; padding:3px 6px; font-weight:700}
   .linkish{background:none; border:0; color:var(--accent); font-size:12.5px; font-weight:600; cursor:pointer; padding:0}
   .linkish:hover{text-decoration:underline; text-underline-offset:3px}
@@ -1263,16 +1272,18 @@
     var avs = document.createElement("div");
     avs.className = "avatars";
 
-    var split = document.createElement("p");
+    var bottom = document.createElement("div");
+    bottom.className = "bottom";
+    var split = document.createElement("span");
     split.className = "split";
+    bottom.appendChild(split);
 
-    box.appendChild(top); box.appendChild(avs); box.appendChild(split);
+    box.appendChild(top); box.appendChild(avs); box.appendChild(bottom);
 
     if (it.qty && it.qty > 1){
       var sep = document.createElement("button");
-      sep.type = "button"; sep.className = "linkish";
-      sep.style.marginTop = "8px";
-      sep.textContent = "Separar en " + it.qty + " líneas";
+      sep.type = "button"; sep.className = "sep";
+      sep.textContent = "Separar la cantidad en " + it.qty + " líneas";
       sep.onclick = function(){
         var idx = state.items.indexOf(it);
         var each = (Number(it.amount)||0) / it.qty;
@@ -1281,7 +1292,7 @@
         state.items.splice.apply(state.items, [idx,1].concat(nuevos));
         renderAll();
       };
-      box.appendChild(sep);
+      bottom.appendChild(sep);
     }
 
     refs.set(it.id, {box: box, avs: avs, split: split});
@@ -2721,6 +2732,7 @@
   function mensajeError(code){
     if (code === "rate_limited") return "El lector está ocupado o llegaste al límite por ahora. Esperá un momento y probá de nuevo.";
     if (code === "image_rejected") return "Esa imagen no se pudo usar. Probá con otra foto, más chica o más nítida.";
+    if (code === "blank_image") return "La foto se procesó en blanco, cosa que pasa con imágenes muy grandes. Probá con una captura de pantalla del ticket, o bajá la resolución de la cámara.";
     if (code === "bad_key") return "La clave del lector no es válida. Revisala en las variables del servidor.";
     if (code === "bad_model") return "El modelo configurado no está disponible para tu clave. Probá poniendo otro en la variable GEMINI_MODEL.";
     if (code === "invalid_json") return "La lectura salió confusa. Probá de nuevo con la foto más derecha.";
@@ -2794,15 +2806,45 @@
     return apiScan(file);
   }
 
-  // achica la foto antes de mandarla: viaja menos y sale más barato
+  // ¿el lienzo salió todo de un color? iOS lo deja en blanco con fotos grandes
+  function pareceVacio(canvas){
+    try {
+      var ctx = canvas.getContext("2d");
+      var d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      var min = 255, max = 0;
+      for (var i = 0; i < d.length; i += 4 * 101){
+        var v = (d[i] + d[i+1] + d[i+2]) / 3;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      return (max - min) < 8;
+    } catch(e){ return false; }   // si no deja leer, seguimos de largo
+  }
+
+  // achica la foto antes de mandarla: viaja menos, sale más barato
+  // y de a mitades, que es como iOS no se rompe
   function toJpegBase64(file, maxLado){
     function dibujar(src, w, h, revoke){
-      var sc = Math.min(1, maxLado / Math.max(w, h));
+      var cw = w, ch = h, origen = src;
+      while (Math.max(cw, ch) > maxLado * 2){
+        cw = Math.max(1, Math.round(cw / 2));
+        ch = Math.max(1, Math.round(ch / 2));
+        var paso = document.createElement("canvas");
+        paso.width = cw; paso.height = ch;
+        var pctx = paso.getContext("2d");
+        pctx.fillStyle = "#FFFFFF"; pctx.fillRect(0, 0, cw, ch);
+        pctx.drawImage(origen, 0, 0, cw, ch);
+        origen = paso;
+      }
+      var sc = Math.min(1, maxLado / Math.max(cw, ch));
       var c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(w * sc));
-      c.height = Math.max(1, Math.round(h * sc));
-      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+      c.width = Math.max(1, Math.round(cw * sc));
+      c.height = Math.max(1, Math.round(ch * sc));
+      var ctx = c.getContext("2d");
+      ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(origen, 0, 0, c.width, c.height);
       if (revoke) URL.revokeObjectURL(revoke);
+      if (pareceVacio(c)) throw {code: "blank_image"};
       return c.toDataURL("image/jpeg", 0.85).split(",")[1];
     }
     if (window.createImageBitmap){
@@ -2812,7 +2854,10 @@
     return new Promise(function(resolve, reject){
       var img = new Image();
       var url = URL.createObjectURL(file);
-      img.onload = function(){ resolve(dibujar(img, img.naturalWidth, img.naturalHeight, url)); };
+      img.onload = function(){
+        try { resolve(dibujar(img, img.naturalWidth, img.naturalHeight, url)); }
+        catch(e){ reject(e); }
+      };
       img.onerror = function(){ URL.revokeObjectURL(url); reject({code: "image_rejected"}); };
       img.src = url;
     });
@@ -2877,7 +2922,7 @@
         return;   // corta la cola
       }
       // estas tres no se arreglan probando otra foto: cortamos acá
-      if (code === "rate_limited" || code === "bad_key" || code === "bad_model"){
+      if (code === "rate_limited" || code === "bad_key" || code === "bad_model" || code === "blank_image"){
         status(mensajeError(code), false);
         scanBtn.disabled = false;
         camBtn.disabled = false;
