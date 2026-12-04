@@ -8,7 +8,7 @@
 //   ANTHROPIC_API_KEY   Anthropic · pago               → console.anthropic.com
 //
 // Opcionales, para cambiar el modelo:
-//   GEMINI_MODEL        por defecto gemini-3.8-flash
+//   GEMINI_MODEL        fija uno; si no, prueba la lista de abajo
 //   OPENAI_MODEL        por defecto gpt-4o-mini
 //   ANTHROPIC_MODEL     por defecto claude-sonnet-5-5
 //
@@ -68,8 +68,9 @@ function parseJson(text) {
 // con el primero que exista para esta clave.
 const GEMINI_CANDIDATOS = [
   "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
+  "gemini-flash-latest",   // alias: Google lo mueve al Flash vigente
   "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
   "gemini-2.5-flash"
 ];
 
