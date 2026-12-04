@@ -2733,6 +2733,8 @@
     if (code === "rate_limited") return "El lector está ocupado o llegaste al límite por ahora. Esperá un momento y probá de nuevo.";
     if (code === "image_rejected") return "Esa imagen no se pudo usar. Probá con otra foto, más chica o más nítida.";
     if (code === "blank_image") return "La foto se procesó en blanco, cosa que pasa con imágenes muy grandes. Probá con una captura de pantalla del ticket, o bajá la resolución de la cámara.";
+    if (code === "formato") return "Este navegador no puede abrir ese archivo. Suele pasar con las fotos HEIC del iPhone en una computadora: guardala como JPG, o mandate una captura de pantalla.";
+    if (code === "formato_lector") return "El lector configurado no acepta ese formato. Guardá la foto como JPG y probá de nuevo.";
     if (code === "bad_key") return "La clave del lector no es válida. Revisala en las variables del servidor.";
     if (code === "bad_model") return "El modelo configurado no está disponible para tu clave. Probá poniendo otro en la variable GEMINI_MODEL.";
     if (code === "invalid_json") return "La lectura salió confusa. Probá de nuevo con la foto más derecha.";
@@ -2753,8 +2755,10 @@
           if (failed) msg += " " + failed + (failed === 1 ? " foto no se pudo leer." : " fotos no se pudieron leer.");
         } else {
           msg = mensajeError(ultimoError) ||
-            "No encontré ítems en " + (files.length === 1 ? "esa foto." : "esas fotos.") +
-            " Si el ticket se ve bien, probá sacarla más derecha, o cargá las líneas a mano.";
+            (ultimoError
+              ? "No salió la lectura (" + ultimoError + "). Probá de nuevo o cargá las líneas a mano."
+              : "No encontré ítems en " + (files.length === 1 ? "esa foto." : "esas fotos.") +
+                " Si el ticket se ve bien, probá sacarla más derecha, o cargá las líneas a mano.");
         }
         status(msg, false);
         return;
@@ -2847,28 +2851,77 @@
       if (pareceVacio(c)) throw {code: "blank_image"};
       return c.toDataURL("image/jpeg", 0.85).split(",")[1];
     }
+    // plan B: algunos navegadores de escritorio no decodifican ciertos formatos
+    function porEtiqueta(){
+      return new Promise(function(resolve, reject){
+        var img = new Image();
+        var url = URL.createObjectURL(file);
+        img.onload = function(){
+          try { resolve(dibujar(img, img.naturalWidth, img.naturalHeight, url)); }
+          catch(e){ reject(e); }
+        };
+        img.onerror = function(){
+          URL.revokeObjectURL(url);
+          reject({code: "formato"});
+        };
+        img.src = url;
+      });
+    }
+
     if (window.createImageBitmap){
       return createImageBitmap(file, {imageOrientation: "from-image"})
-        .then(function(bmp){ return dibujar(bmp, bmp.width, bmp.height); });
+        .then(function(bmp){ return dibujar(bmp, bmp.width, bmp.height); })
+        .catch(function(e){
+          // los errores propios traen code de texto; los del navegador, numérico
+          if (e && typeof e.code === "string") throw e;
+          return porEtiqueta();            // no pudo decodificar: probamos así
+        });
     }
+    return porEtiqueta();
+  }
+
+  // tipo real del archivo, por si el navegador no lo declara
+  function tipoDe(file){
+    if (file.type) return file.type;
+    var n = (file.name || "").toLowerCase();
+    if (/\.heic$/.test(n)) return "image/heic";
+    if (/\.heif$/.test(n)) return "image/heif";
+    if (/\.png$/.test(n)) return "image/png";
+    if (/\.webp$/.test(n)) return "image/webp";
+    return "image/jpeg";
+  }
+
+  function leerCrudo(file){
     return new Promise(function(resolve, reject){
-      var img = new Image();
-      var url = URL.createObjectURL(file);
-      img.onload = function(){
-        try { resolve(dibujar(img, img.naturalWidth, img.naturalHeight, url)); }
-        catch(e){ reject(e); }
+      var fr = new FileReader();
+      fr.onload = function(){
+        var r = String(fr.result);
+        var i = r.indexOf(",");
+        resolve(i >= 0 ? r.slice(i + 1) : r);
       };
-      img.onerror = function(){ URL.revokeObjectURL(url); reject({code: "image_rejected"}); };
-      img.src = url;
+      fr.onerror = function(){ reject({code: "image_rejected"}); };
+      fr.readAsDataURL(file);
     });
   }
 
   function apiScan(file){
-    return toJpegBase64(file, 1600).then(function(b64){
+    return toJpegBase64(file, 1600)
+      .then(function(b64){ return {image: b64, media_type: "image/jpeg"}; })
+      .catch(function(e){
+        // el navegador no supo abrirla (HEIC de iPhone en una compu):
+        // la mandamos sin tocar y que la decodifique el lector
+        if (e && e.code === "formato" && file.size <= 4500000){
+          return leerCrudo(file).then(function(b64){
+            return {image: b64, media_type: tipoDe(file)};
+          });
+        }
+        throw e;
+      })
+      .then(function(payload){
       return fetch("/api/scan", {
         method: "POST",
         headers: {"content-type": "application/json"},
-        body: JSON.stringify({image: b64, media_type: "image/jpeg"})
+        body: JSON.stringify(payload)
       });
     }).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(j){
@@ -2880,6 +2933,7 @@
                    : j.error === "image_rejected" ? "image_rejected"
                    : j.error === "invalid_json" ? "invalid_json"
                    : j.error === "bad_model" ? "bad_model"
+                   : j.error === "formato_lector" ? "formato_lector"
                    : "upstream_error"};
       });
     });
@@ -2910,7 +2964,7 @@
       renderAll();
       done(true);
     }, function(e){
-      var code = e && e.code;
+      var code = (e && typeof e.code === "string") ? e.code : null;
       if (code === "not_granted" || code === "sampling_disabled"){
         status(canImages
           ? "Para leer tickets hace falta permitir que esta app use Claude. Mientras tanto podés cargar las líneas a mano."
@@ -2922,13 +2976,14 @@
         return;   // corta la cola
       }
       // estas tres no se arreglan probando otra foto: cortamos acá
-      if (code === "rate_limited" || code === "bad_key" || code === "bad_model" || code === "blank_image"){
+      if (code === "rate_limited" || code === "bad_key" || code === "bad_model" ||
+          code === "blank_image" || code === "formato" || code === "formato_lector"){
         status(mensajeError(code), false);
         scanBtn.disabled = false;
         camBtn.disabled = false;
         return;
       }
-      done(false, code);
+      done(false, code || (e && e.name) || "desconocido");
     });
   }
 
