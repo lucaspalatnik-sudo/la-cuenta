@@ -454,8 +454,6 @@
   }
   .ghere:hover{border-color:var(--accent)}
   .ghere .d{width:6px; height:6px; border-radius:50%; background:var(--accent); flex-shrink:0}
-  .ghere.mod{color:var(--soft)}
-  .ghere.mod .d{background:var(--soft)}
   .ghere[hidden]{display:none}
   .gsave{
     border:1px dashed var(--line); background:transparent; color:var(--soft); border-radius:999px;
@@ -1905,28 +1903,26 @@
     return null;
   }
 
-  // el desplegable de arriba, para cargar un grupo de una
+  // el desplegable de arriba: está desde el arranque si hay grupos guardados
   function renderGroupSelect(){
     el.groupPick.hidden = !groups.length;
     if (!groups.length) return;
     var sel = el.groupSel;
+    var active = state.groupId ? groupById(state.groupId) : matchingGroup();
+    var changed = active && peopleKey(active.people) !== peopleKey(state.people);
     sel.textContent = "";
-    var cur = matchingGroup();
     var ph = document.createElement("option");
     ph.value = "";
-    ph.textContent = cur ? cur.name : "Elegí un grupo";
+    ph.textContent = "Elegí un grupo";
     sel.appendChild(ph);
     groups.forEach(function(g){
-      if (cur && g.id === cur.id) return;   // el que ya está puesto no se repite
       var o = document.createElement("option");
       o.value = g.id;
       o.textContent = g.name + " · " + g.people.length + (g.people.length === 1 ? " persona" : " personas");
       sel.appendChild(o);
     });
-    sel.value = "";
-    sel.classList.toggle("set", !!cur);
-    // con un solo grupo ya cargado no hay nada para elegir
-    el.groupPick.hidden = sel.options.length < 2;
+    // el grupo puesto queda como valor elegido; si lo tocaste, vuelve al vacío
+    sel.value = (active && !changed) ? active.id : "";
   }
 
   function renderGroups(){
@@ -1936,15 +1932,15 @@
     var active = state.groupId ? groupById(state.groupId) : matchingGroup();
     var changed = active && peopleKey(active.people) !== peopleKey(state.people);
 
-    // la chapita del título dice con qué grupo estás trabajando
+    // la chapita del título solo si el grupo está tal cual se guardó
     el.groupNow.textContent = "";
-    el.groupNow.hidden = !active;
-    if (active){
+    el.groupNow.hidden = !active || changed;
+    if (active && !changed){
       var d = document.createElement("span");
       d.className = "d";
       el.groupNow.appendChild(d);
-      el.groupNow.appendChild(document.createTextNode(active.name + (changed ? " · cambiado" : "")));
-      el.groupNow.className = "ghere" + (changed ? " mod" : "");
+      el.groupNow.appendChild(document.createTextNode(active.name));
+      el.groupNow.className = "ghere";
       el.groupNow.title = active.people.map(function(q){ return q.name; }).join(", ");
       el.groupNow.onclick = function(){ openGroup(active); };
     }
@@ -2058,26 +2054,37 @@
     });
   }
 
+  // carga directa: quien ya estaba y sigue en el grupo conserva lo que gastó
   function applyGroup(g){
-    state.people = g.people.map(function(q){ return {id: uid(), name: q.name}; });
-    state.items.forEach(function(it){ it.who = []; });
-    state.paid = {}; state.paidTk = {};
+    var nuevos = g.people.map(function(q){ return {id: uid(), name: q.name}; });
+    var mapa = {};
+    state.people.forEach(function(viejo){
+      for (var i = 0; i < nuevos.length; i++){
+        if (nuevos[i].name.trim().toLowerCase() === viejo.name.trim().toLowerCase()){
+          mapa[viejo.id] = nuevos[i].id;
+          break;
+        }
+      }
+    });
+
+    state.people = nuevos;
+    state.items.forEach(function(it){
+      it.who = it.who.map(function(id){ return mapa[id]; })
+                     .filter(function(id){ return !!id; });
+    });
+    var paid = {}, paidTk = {};
+    Object.keys(state.paid).forEach(function(k){
+      if (mapa[k]) paid[mapa[k]] = state.paid[k];
+    });
+    Object.keys(state.paidTk).forEach(function(t){
+      if (mapa[state.paidTk[t]]) paidTk[t] = mapa[state.paidTk[t]];
+    });
+    state.paid = paid; state.paidTk = paidTk;
     state.groupId = g.id;
     renderAll();
   }
 
-  function loadGroup(g){
-    var assigned = state.items.some(function(it){ return it.who.length; });
-    if (!state.people.length && !assigned){ applyGroup(g); return; }
-    ask({
-      title: "Cargar " + g.name,
-      text: "Reemplaza a las personas de ahora" + (assigned ? " y borra quién gastó qué." : "."),
-      options: [
-        {label: "Cargar el grupo", value: true},
-        {label: "Cancelar", value: null, kind: "cancel"}
-      ]
-    }).then(function(v){ if (v) applyGroup(g); });
-  }
+  function loadGroup(g){ applyGroup(g); }
 
   // hoja genérica, para las fichas que necesitan más que botones
   function openSheet(build){
