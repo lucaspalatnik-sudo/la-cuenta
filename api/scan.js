@@ -1,9 +1,18 @@
-// Lee un ticket con la API de Anthropic.
-// La clave vive solo acá, en el servidor: nunca viaja al navegador.
+// Lee un ticket a partir de una foto.
 //
-// Variables de entorno (Vercel → Settings → Environment Variables):
-//   ANTHROPIC_API_KEY   obligatoria
-//   ANTHROPIC_MODEL     opcional, por defecto claude-sonnet-5-5
+// Funciona con tres proveedores. No hay que elegir nada: usa el primero
+// para el que encuentre una clave cargada en Vercel.
+//
+//   GEMINI_API_KEY      Google · tiene nivel gratuito  → aistudio.google.com
+//   OPENAI_API_KEY      OpenAI · pago                  → platform.openai.com
+//   ANTHROPIC_API_KEY   Anthropic · pago               → console.anthropic.com
+//
+// Opcionales, para cambiar el modelo:
+//   GEMINI_MODEL        por defecto gemini-2.5-flash
+//   OPENAI_MODEL        por defecto gpt-4o-mini
+//   ANTHROPIC_MODEL     por defecto claude-sonnet-5-5
+//
+// La clave vive solo acá, en el servidor: nunca viaja al navegador.
 
 const PROMPT = [
   "Esta imagen es un ticket, comanda o factura de un restaurante, bar o comercio.",
@@ -35,10 +44,17 @@ export const config = {
   api: { bodyParser: { sizeLimit: "8mb" } }
 };
 
+function proveedor() {
+  if (process.env.GEMINI_API_KEY) return "gemini";
+  if (process.env.OPENAI_API_KEY) return "openai";
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  return null;
+}
+
 // saca el primer JSON que aparezca en la respuesta
 function parseJson(text) {
   if (!text) return null;
-  const limpio = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+  const limpio = String(text).replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
   try { return JSON.parse(limpio); } catch (e) { /* sigue */ }
   const a = limpio.indexOf("{"), b = limpio.lastIndexOf("}");
   if (a >= 0 && b > a) {
@@ -47,18 +63,114 @@ function parseJson(text) {
   return null;
 }
 
+// --- Google Gemini ---
+async function conGemini(image, mediaType) {
+  const modelo = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(modelo) + ":generateContent?key=" +
+    encodeURIComponent(process.env.GEMINI_API_KEY);
+
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { inline_data: { mime_type: mediaType, data: image } },
+          { text: PROMPT }
+        ]
+      }],
+      generationConfig: { temperature: 0, responseMimeType: "application/json" }
+    })
+  });
+
+  if (!r.ok) return { error: await traducirError(r, "gemini") };
+  const data = await r.json();
+  const partes = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+  return { texto: partes.map(function (p) { return p.text || ""; }).join("") };
+}
+
+// --- OpenAI ---
+async function conOpenAI(image, mediaType) {
+  const modelo = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + process.env.OPENAI_API_KEY
+    },
+    body: JSON.stringify({
+      model: modelo,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: PROMPT },
+          { type: "image_url", image_url: { url: "data:" + mediaType + ";base64," + image } }
+        ]
+      }]
+    })
+  });
+
+  if (!r.ok) return { error: await traducirError(r, "openai") };
+  const data = await r.json();
+  return { texto: (((data.choices || [])[0] || {}).message || {}).content || "" };
+}
+
+// --- Anthropic ---
+async function conAnthropic(image, mediaType) {
+  const modelo = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": process.env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01"
+    },
+    body: JSON.stringify({
+      model: modelo,
+      max_tokens: 2000,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+          { type: "text", text: PROMPT }
+        ]
+      }]
+    })
+  });
+
+  if (!r.ok) return { error: await traducirError(r, "anthropic") };
+  const data = await r.json();
+  const texto = (data.content || [])
+    .filter(function (c) { return c.type === "text"; })
+    .map(function (c) { return c.text; })
+    .join("");
+  return { texto: texto };
+}
+
+async function traducirError(r, quien) {
+  const detalle = await r.text();
+  console.error(quien, r.status, detalle.slice(0, 500));
+  if (r.status === 401 || r.status === 403) return "bad_key";
+  if (r.status === 429) return "rate_limited";
+  if (r.status === 404) return "bad_model";
+  return "upstream_error";
+}
+
 export default async function handler(req, res) {
-  const key = process.env.ANTHROPIC_API_KEY;
+  const quien = proveedor();
 
   // el navegador pregunta si el escaneo está disponible antes de mostrar el botón
   if (req.method === "GET") {
-    return res.status(200).json({ ready: Boolean(key) });
+    return res.status(200).json({ ready: Boolean(quien), provider: quien });
   }
   if (req.method !== "POST") {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).json({ error: "method_not_allowed" });
   }
-  if (!key) {
+  if (!quien) {
     return res.status(503).json({ error: "no_key" });
   }
 
@@ -81,41 +193,17 @@ export default async function handler(req, res) {
   }
 
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01"
-      },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-        max_tokens: 2000,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-            { type: "text", text: PROMPT }
-          ]
-        }]
-      })
-    });
+    let out;
+    if (quien === "gemini") out = await conGemini(image, mediaType);
+    else if (quien === "openai") out = await conOpenAI(image, mediaType);
+    else out = await conAnthropic(image, mediaType);
 
-    if (!r.ok) {
-      const detalle = await r.text();
-      console.error("anthropic", r.status, detalle.slice(0, 500));
-      if (r.status === 401 || r.status === 403) return res.status(502).json({ error: "bad_key" });
-      if (r.status === 429) return res.status(429).json({ error: "rate_limited" });
-      return res.status(502).json({ error: "upstream_error" });
+    if (out.error) {
+      const code = out.error === "rate_limited" ? 429 : 502;
+      return res.status(code).json({ error: out.error });
     }
 
-    const data = await r.json();
-    const texto = (data.content || [])
-      .filter(function (c) { return c.type === "text"; })
-      .map(function (c) { return c.text; })
-      .join("");
-
-    const parsed = parseJson(texto);
+    const parsed = parseJson(out.texto);
     if (!parsed || !Array.isArray(parsed.items)) {
       return res.status(422).json({ error: "invalid_json" });
     }
