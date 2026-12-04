@@ -5,7 +5,7 @@ quién le debe a quién. Es una página web, sin build ni dependencias.
 
 ```
 index.html                 la app entera (HTML + CSS + JS en un archivo)
-api/scan.js                lee la foto del ticket con la API de Anthropic
+api/scan.js                lee la foto del ticket (Gemini, OpenAI o Anthropic)
 api/config.js              le avisa al navegador qué está configurado
 manifest.webmanifest       para que se instale como acceso directo
 icon.svg / icon-*.png      el ícono
@@ -57,46 +57,45 @@ vercel --prod   # publica a la URL definitiva
 Sin esto la app anda igual, pero solo con carga a mano: el botón de escanear
 directamente no aparece.
 
-1. Sacá una clave de API en <https://console.anthropic.com> → **API Keys** →
-   *Create Key*. Copiala (se muestra una sola vez).
-2. En Vercel, entrá al proyecto → **Settings** → **Environment Variables** y agregá:
+Funciona con tres proveedores y elige solo el primero para el que encuentre una clave.
+No hay que configurar cuál: alcanza con cargar una.
 
-   | Name | Value | Environments |
-   |---|---|---|
-   | `ANTHROPIC_API_KEY` | la clave que copiaste | Production, Preview, Development |
+| Variable | Proveedor | Costo | Dónde se saca |
+|---|---|---|---|
+| `GEMINI_API_KEY` | Google Gemini | **tiene nivel gratuito** | <https://aistudio.google.com/apikey> |
+| `OPENAI_API_KEY` | OpenAI | pago | <https://platform.openai.com/api-keys> |
+| `ANTHROPIC_API_KEY` | Anthropic | pago | <https://console.anthropic.com> |
 
-   Opcional, si querés otro modelo:
+Si cargás más de una, el orden de preferencia es el de la tabla.
 
-   | Name | Value |
-   |---|---|
-   | `ANTHROPIC_MODEL` | `claude-haiku-5-5` (más barato) o `claude-sonnet-5-5` (por defecto, más preciso) |
+Opcionales, para cambiar el modelo: `GEMINI_MODEL` (por defecto `gemini-2.5-flash`),
+`OPENAI_MODEL` (`gpt-4o-mini`), `ANTHROPIC_MODEL` (`claude-sonnet-5-5`). Si el proveedor
+discontinúa un modelo, la respuesta trae `bad_model` y se arregla poniendo otro en esa
+variable, sin tocar el código.
 
-3. **Volvé a publicar**: las variables de entorno no se aplican al deploy que ya estaba.
-   En **Deployments**, el menú `···` del último → **Redeploy**. O `vercel --prod` de nuevo.
+### Pasos
 
-Listo. Al entrar, la app le pregunta a `/api/scan` si hay clave cargada y recién ahí
-muestra el botón **Escanear el ticket**.
+1. Sacá la clave del proveedor que elijas. Para Gemini: entrás a AI Studio con tu cuenta
+   de Google, **Get API key**, y listo; el nivel gratuito alcanza de sobra para dividir
+   cuentas entre amigos.
+2. En Vercel: proyecto → **Settings** → **Environment Variables** → agregá la variable
+   con su valor, marcando los tres entornos.
+3. **Volvé a publicar**: las variables no entran en un deploy ya hecho.
+   **Deployments** → `···` del último → **Redeploy**.
 
 ### Cómo probar que quedó bien
 
-Abrí `https://TU-URL.vercel.app/api/scan` en el navegador:
+Abrí `https://TU-URL.vercel.app/api/config`:
 
-- `{"ready":true}` → la clave está puesta.
-- `{"ready":false}` → falta la variable, o falta volver a publicar.
+- `"scanReady": true` y `"provider": "gemini"` → está conectado y con cuál.
+- `"scanReady": false` → falta la variable, o falta volver a publicar.
 
-### Qué cuesta
+La foto se achica a 1600px en el teléfono antes de salir, así que viaja poco. La clave
+nunca sale del servidor: el navegador solo habla con tu `/api/scan`.
 
-Cada escaneo es una llamada con una imagen a la API de Anthropic, del orden de
-centavos de dólar con Sonnet y bastante menos con Haiku. Se factura en tu cuenta de
-Anthropic, aparte de Vercel. La foto se achica a 1600px antes de mandarse, así que
-pesa poco. La clave nunca sale del servidor: el navegador solo habla con tu `/api/scan`.
-
-> Si publicás la URL y la comparte mucha gente, cualquiera puede usar tu clave para
-> escanear tickets. Si eso te preocupa, en Vercel podés dejar el proyecto detrás de
-> **Deployment Protection** (Settings → Deployment Protection), o agregarle una
-> contraseña simple a `api/scan.js`.
-
----
+> Si publicás la URL y la comparte mucha gente, cualquiera puede gastar tu cuota
+> escaneando tickets. Si eso te preocupa, en Vercel podés dejar el proyecto detrás de
+> **Deployment Protection** (Settings → Deployment Protection).
 
 ## 3. Entrar con Google (opcional)
 
@@ -220,7 +219,7 @@ npm i -g vercel
 vercel dev
 ```
 
-Creá un archivo `.env.local` con `ANTHROPIC_API_KEY=sk-ant-...` y, si vas a probar la
+Creá un archivo `.env.local` con `GEMINI_API_KEY=...` y, si vas a probar la
 sesión, `GOOGLE_CLIENT_ID=...` (acordate de sumar `http://localhost:3000` a los orígenes
 autorizados). Ese archivo está en el `.gitignore`: no lo subas.
 
@@ -266,6 +265,8 @@ conviene que las revise alguien que sepa.
 
 - `api/scan.js` tiene su propia copia del prompt que lee el ticket. Si cambiás el de
   `index.html`, acordate de cambiar los dos.
+- El proveedor del lector se elige solo según qué clave esté cargada; para cambiarlo,
+  borrás una variable y ponés otra.
 - El `localStorage` guarda hasta 40 cuentas; de ahí en más va borrando las más viejas.
 - Si alguna vez querés reiniciar todo en un teléfono: Empezar de nuevo borra la cuenta
   en curso, y borrar los datos del sitio en el navegador borra también grupos e historial.

@@ -444,6 +444,19 @@
   }
   select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   .groups{display:flex; flex-wrap:wrap; gap:6px; margin-top:11px; align-items:center}
+  /* el grupo que está puesto, al lado del título */
+  .ghere{
+    display:inline-flex; align-items:center; gap:6px; margin-left:9px; vertical-align:2px;
+    max-width:62%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    border:1px solid var(--line); background:var(--card); color:var(--accent);
+    border-radius:999px; padding:4px 11px; cursor:pointer;
+    font-family:"Manrope", sans-serif; font-size:12.5px; font-weight:700; letter-spacing:0;
+  }
+  .ghere:hover{border-color:var(--accent)}
+  .ghere .d{width:6px; height:6px; border-radius:50%; background:var(--accent); flex-shrink:0}
+  .ghere.mod{color:var(--soft)}
+  .ghere.mod .d{background:var(--soft)}
+  .ghere[hidden]{display:none}
   .gsave{
     border:1px dashed var(--line); background:transparent; color:var(--soft); border-radius:999px;
     padding:7px 13px; font-size:13px; font-weight:600; cursor:pointer;
@@ -676,7 +689,7 @@
   </header>
 
   <section>
-    <h2 id="peopleHead">Quiénes son</h2>
+    <h2 id="peopleHead">Quiénes son<button type="button" class="ghere" id="groupNow" hidden></button></h2>
     <div id="groupPick" hidden>
       <select id="groupSel" aria-label="Cargar un grupo guardado"></select>
     </div>
@@ -1157,6 +1170,7 @@
     dock: document.getElementById("dock"),
     dockTotal: document.getElementById("dockTotal"),
     groups: document.getElementById("groups"),
+    groupNow: document.getElementById("groupNow"),
     groupPick: document.getElementById("groupPick"),
     groupSel: document.getElementById("groupSel"),
     groupList: document.getElementById("groupList"),
@@ -1918,10 +1932,24 @@
   function renderGroups(){
     renderGroupSelect();
     el.groups.textContent = "";
-    if (state.people.length < 1) return;
 
-    var active = state.groupId ? groupById(state.groupId) : null;
+    var active = state.groupId ? groupById(state.groupId) : matchingGroup();
     var changed = active && peopleKey(active.people) !== peopleKey(state.people);
+
+    // la chapita del título dice con qué grupo estás trabajando
+    el.groupNow.textContent = "";
+    el.groupNow.hidden = !active;
+    if (active){
+      var d = document.createElement("span");
+      d.className = "d";
+      el.groupNow.appendChild(d);
+      el.groupNow.appendChild(document.createTextNode(active.name + (changed ? " · cambiado" : "")));
+      el.groupNow.className = "ghere" + (changed ? " mod" : "");
+      el.groupNow.title = active.people.map(function(q){ return q.name; }).join(", ");
+      el.groupNow.onclick = function(){ openGroup(active); };
+    }
+
+    if (state.people.length < 1) return;
     var label = null, action = null;
 
     if (changed){
@@ -2683,24 +2711,40 @@
   fileInput.addEventListener("change", function(){ tomarArchivos(fileInput); });
   camInput.addEventListener("change", function(){ tomarArchivos(camInput); });
 
+  function mensajeError(code){
+    if (code === "rate_limited") return "El lector está ocupado o llegaste al límite por ahora. Esperá un momento y probá de nuevo.";
+    if (code === "image_rejected") return "Esa imagen no se pudo usar. Probá con otra foto, más chica o más nítida.";
+    if (code === "bad_key") return "La clave del lector no es válida. Revisala en las variables del servidor.";
+    if (code === "bad_model") return "El modelo configurado no está disponible para tu clave. Probá poniendo otro en la variable GEMINI_MODEL.";
+    if (code === "invalid_json") return "La lectura salió confusa. Probá de nuevo con la foto más derecha.";
+    if (code === "upstream_error") return "El lector no respondió. Probá de nuevo en un momento.";
+    return null;
+  }
+
   // lee los tickets uno tras otro y va sumando al listado
   function readQueue(files){
-    var i = 0, loaded = 0, failed = 0;
+    var i = 0, loaded = 0, failed = 0, ultimoError = null;
     scanBtn.disabled = true; camBtn.disabled = true;
     (function next(){
       if (i >= files.length){
         scanBtn.disabled = false; camBtn.disabled = false;
-        var msg = loaded
-          ? "Cargué " + loaded + (loaded === 1 ? " ticket." : " tickets.") + " Revisá los importes antes de repartir."
-          : "No pude leer ítems en " + (files.length === 1 ? "esa foto." : "esas fotos.") + " Probá con más luz, o cargalos a mano.";
-        if (loaded && failed) msg += " " + failed + (failed === 1 ? " foto no se pudo leer." : " fotos no se pudieron leer.");
+        var msg;
+        if (loaded){
+          msg = "Cargué " + loaded + (loaded === 1 ? " ticket." : " tickets.") + " Revisá los importes antes de repartir.";
+          if (failed) msg += " " + failed + (failed === 1 ? " foto no se pudo leer." : " fotos no se pudieron leer.");
+        } else {
+          msg = mensajeError(ultimoError) ||
+            "No encontré ítems en " + (files.length === 1 ? "esa foto." : "esas fotos.") +
+            " Si el ticket se ve bien, probá sacarla más derecha, o cargá las líneas a mano.";
+        }
         status(msg, false);
         return;
       }
       var n = i + 1;
       status(files.length > 1 ? "Leyendo ticket " + n + " de " + files.length + "…" : "Leyendo el ticket…", true);
-      readTicket(files[i], function(ok){
-        if (ok) loaded++; else failed++;
+      readTicket(files[i], function(ok, code){
+        if (ok) loaded++;
+        else { failed++; if (code) ultimoError = code; }
         i++;
         next();
       });
@@ -2778,11 +2822,12 @@
       return r.json().catch(function(){ return {}; }).then(function(j){
         if (r.ok) return j;
         throw {code: j.error === "no_key" ? "not_granted"
-                   : j.error === "bad_key" ? "not_granted"
+                   : j.error === "bad_key" ? "bad_key"
                    : j.error === "rate_limited" ? "rate_limited"
                    : j.error === "image_too_large" ? "image_rejected"
                    : j.error === "image_rejected" ? "image_rejected"
                    : j.error === "invalid_json" ? "invalid_json"
+                   : j.error === "bad_model" ? "bad_model"
                    : "upstream_error"};
       });
     });
@@ -2791,7 +2836,7 @@
   function readTicket(file, done){
     scanImage(file).then(function(data){
       var arr = (data && Array.isArray(data.items)) ? data.items : [];
-      if (!arr.length){ done(false); return; }
+      if (!arr.length){ done(false, null); return; }
 
       var empresa = String((data && data.empresa) || "").trim().slice(0,34);
       state.tickets.forEach(function(q){ q.open = false; });   // deja abierto solo el nuevo
@@ -2814,23 +2859,24 @@
       done(true);
     }, function(e){
       var code = e && e.code;
-      var msg = null;
       if (code === "not_granted" || code === "sampling_disabled"){
-        msg = canImages
+        status(canImages
           ? "Para leer tickets hace falta permitir que esta app use Claude. Mientras tanto podés cargar las líneas a mano."
-          : "El lector de tickets no está configurado en el servidor. Cargá las líneas a mano.";
+          : "El lector de tickets no está configurado en el servidor. Cargá las líneas a mano.", false);
         scanBtn.hidden = true;
         camBtn.hidden = true;
-      }
-      else if (code === "rate_limited") msg = "Claude está ocupado. Esperá un momento y probá de nuevo.";
-      else if (code === "image_rejected") msg = "Esa imagen no se pudo usar. Probá con otra foto, más chica o más nítida.";
-      if (msg){
-        status(msg, false);
         scanBtn.disabled = false;
         camBtn.disabled = false;
-        return; // corta la cola: no sigue con las demás fotos
+        return;   // corta la cola
       }
-      done(false);
+      // estas tres no se arreglan probando otra foto: cortamos acá
+      if (code === "rate_limited" || code === "bad_key" || code === "bad_model"){
+        status(mensajeError(code), false);
+        scanBtn.disabled = false;
+        camBtn.disabled = false;
+        return;
+      }
+      done(false, code);
     });
   }
 
