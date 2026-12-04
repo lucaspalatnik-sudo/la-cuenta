@@ -1,6 +1,11 @@
 // Le dice al navegador qué hay configurado en el servidor.
 // No devuelve ningún secreto: el Client ID de Google es público por diseño
 // y las claves de los lectores de tickets nunca salen de acá.
+//
+// Variables de entorno:
+//   GOOGLE_CLIENT_ID    para entrar con Google y guardar en Drive
+//   y una de estas tres, para leer la foto del ticket:
+//   GEMINI_API_KEY (gratis) · OPENAI_API_KEY · ANTHROPIC_API_KEY
 
 export default function handler(req, res) {
   const lector =

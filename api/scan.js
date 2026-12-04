@@ -8,7 +8,7 @@
 //   ANTHROPIC_API_KEY   Anthropic · pago               → console.anthropic.com
 //
 // Opcionales, para cambiar el modelo:
-//   GEMINI_MODEL        por defecto gemini-2.5-flash
+//   GEMINI_MODEL        por defecto gemini-3.8-flash
 //   OPENAI_MODEL        por defecto gpt-4o-mini
 //   ANTHROPIC_MODEL     por defecto claude-sonnet-5-5
 //
@@ -64,30 +64,53 @@ function parseJson(text) {
 }
 
 // --- Google Gemini ---
-async function conGemini(image, mediaType) {
-  const modelo = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-    encodeURIComponent(modelo) + ":generateContent?key=" +
-    encodeURIComponent(process.env.GEMINI_API_KEY);
+// Google retira modelos seguido: probamos varios en orden y nos quedamos
+// con el primero que exista para esta clave.
+const GEMINI_CANDIDATOS = [
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash"
+];
 
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { inline_data: { mime_type: mediaType, data: image } },
-          { text: PROMPT }
-        ]
-      }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" }
-    })
+async function conGemini(image, mediaType) {
+  const lista = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL].concat(GEMINI_CANDIDATOS)
+    : GEMINI_CANDIDATOS;
+
+  const cuerpo = JSON.stringify({
+    contents: [{
+      parts: [
+        { inline_data: { mime_type: mediaType, data: image } },
+        { text: PROMPT }
+      ]
+    }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json" }
   });
 
-  if (!r.ok) return { error: await traducirError(r, "gemini") };
-  const data = await r.json();
-  const partes = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-  return { texto: partes.map(function (p) { return p.text || ""; }).join("") };
+  let ultimo = "bad_model";
+  for (const modelo of lista) {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(modelo) + ":generateContent?key=" +
+      encodeURIComponent(process.env.GEMINI_API_KEY);
+
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: cuerpo
+    });
+
+    if (r.ok) {
+      const data = await r.json();
+      const partes = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+      return { texto: partes.map(function (p) { return p.text || ""; }).join("") };
+    }
+
+    ultimo = await traducirError(r, "gemini " + modelo);
+    // 404 = ese modelo no existe para esta clave: seguimos con el próximo
+    if (ultimo !== "bad_model") return { error: ultimo };
+  }
+  return { error: "bad_model" };
 }
 
 // --- OpenAI ---
